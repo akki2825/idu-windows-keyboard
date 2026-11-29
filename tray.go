@@ -80,7 +80,7 @@ func trayWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case WM_COMMAND:
 		switch wParam & 0xFFFF {
 		case menuIDOpen:
-			toggleActive()
+			showPopup()
 		case menuIDEnable:
 			setActive(true)
 		case menuIDDisable:
@@ -196,6 +196,7 @@ func showContextMenu(hwnd uintptr) {
 		return
 	}
 
+	appendMenuItem(menu, menuIDOpen, "Open")
 	appendMenuItem(menu, menuIDEnable, "Enable")
 	appendMenuItem(menu, menuIDDisable, "Disable")
 	appendMenuItem(menu, menuIDExit, "Exit")

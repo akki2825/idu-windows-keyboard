@@ -69,6 +69,7 @@ const (
 	WM_LBUTTONUP   = 0x0202
 	WM_RBUTTONUP   = 0x0205
 	WM_USER      = 0x0400
+	WM_APP       = 0x8000
 	WM_TRAYICON  = WM_USER + 1
 )
 
@@ -93,6 +94,8 @@ const (
 
 // Window styles
 const (
+	WS_OVERLAPPED  = 0x00000000
+	WS_MINIMIZEBOX = 0x00020000
 	WS_POPUP   = 0x80000000
 	WS_CAPTION = 0x00C00000
 	WS_SYSMENU = 0x00080000
@@ -117,6 +120,7 @@ const (
 // ShowWindow commands
 const (
 	SW_HIDE           = 0
+	SW_SHOWNORMAL     = 1
 	SW_SHOWNOACTIVATE = 4
 	SW_SHOW           = 5
 )
@@ -136,6 +140,15 @@ const (
 const (
 	COLOR_BTNFACE = 15
 )
+
+// CreateFontW
+const (
+	FW_NORMAL       = 400
+	DEFAULT_CHARSET = 1
+)
+
+// AllowSetForegroundWindow: any process may set the foreground window.
+const ASFW_ANY = 0xFFFFFFFF
 
 // Stock objects
 const (

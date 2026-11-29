@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 )
 
 // logFile is the debug log in %LOCALAPPDATA%\IduMishmiKeyboard.
@@ -31,6 +32,8 @@ func initLog() {
 		return
 	}
 	logFile = f
+	// Send Go runtime fatal errors (which recover() cannot catch) to the log.
+	debug.SetCrashOutput(f, debug.CrashOptions{})
 	logPID = os.Getpid()
 }
 
