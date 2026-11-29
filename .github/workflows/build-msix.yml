@@ -101,7 +101,7 @@ jobs:
           $cert = New-SelfSignedCertificate -Type Custom `
             -Subject "CN=535DAC24-2DE1-43E2-A363-896DE724EB02" `
             -KeyUsage DigitalSignature -FriendlyName "IduMishmi CI" `
-            -CertStoreLocation "Cert:\LocalMachine\My" `
+            -CertStoreLocation "Cert:\CurrentUser\My" `
             -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
           $cer = Join-Path $PWD "IduMishmiKeyboard-signed.cer"
           Export-Certificate -Cert $cert -FilePath $cer | Out-Null
@@ -111,7 +111,7 @@ jobs:
           Copy-Item IduMishmiKeyboard.msix IduMishmiKeyboard-signed.msix
           $signtool = Get-Item "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
             Sort-Object -Descending | Select-Object -First 1
-          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint /td SHA256 IduMishmiKeyboard-signed.msix
+          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint IduMishmiKeyboard-signed.msix 2>&1 | Tee-Object msix-test-signtool.log
           if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
 
           Add-AppxPackage -Path .\IduMishmiKeyboard-signed.msix
