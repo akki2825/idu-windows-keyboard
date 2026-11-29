@@ -76,6 +76,27 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
+          $started = Get-Date
+          Start-Transcript -Path msix-test-transcript.log | Out-Null
+          # On failure, save what is needed to diagnose it (uploaded below).
+          trap {
+            & {
+              "ERROR: $_"
+              $_.ScriptStackTrace
+              "---- Application log errors ----"
+              Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=$started} -ErrorAction SilentlyContinue |
+                Format-List TimeCreated, ProviderName, Id, Message
+              "---- AppModel-Runtime ----"
+              Get-WinEvent -LogName 'Microsoft-Windows-AppModel-Runtime/Admin' -MaxEvents 20 -ErrorAction SilentlyContinue |
+                Format-List TimeCreated, Id, Message
+              "---- AppXDeployment-Server ----"
+              Get-WinEvent -LogName 'Microsoft-Windows-AppXDeploymentServer/Operational' -MaxEvents 30 -ErrorAction SilentlyContinue |
+                Format-List TimeCreated, Id, LevelDisplayName, Message
+              "---- processes ----"
+              Get-Process | Where-Object { $_.ProcessName -like "*Idu*" } | Format-List Id, ProcessName, MainWindowHandle, MainWindowTitle, Path
+            } *>&1 | Out-File msix-test-failure.log -Width 300
+            break
+          }
           # Self-sign with a subject matching the manifest Publisher.
           $cert = New-SelfSignedCertificate -Type Custom `
             -Subject "CN=535DAC24-2DE1-43E2-A363-896DE724EB02" `
@@ -124,6 +145,13 @@ jobs:
           }
           Write-Host "Relaunch kept the single running instance"
           Stop-Process -Name "Idu Mishmi Keyboard" -Force -ErrorAction SilentlyContinue
+
+      - name: Upload MSIX test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msix-test-diagnostics
+          path: msix-test-*.log
 
       - name: Upload MSIX artifact
         uses: actions/upload-artifact@v4
