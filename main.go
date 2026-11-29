@@ -14,7 +14,7 @@ func main() {
 	runtime.LockOSThread()
 
 	initLog()
-	logf("Idu Mishmi Keyboard starting, version 1.0.2")
+	logf("Idu Mishmi Keyboard starting, version 1.0.3")
 
 	// Catch panics so they go to the log file and the user sees an error
 	// instead of a silent crash.
@@ -33,8 +33,10 @@ func main() {
 	handle, _, err := procCreateMutexW.Call(0, 1, uintptr(unsafe.Pointer(mutexName)))
 	if errno, ok := err.(syscall.Errno); ok && errno == ERROR_ALREADY_EXISTS {
 		logf("another instance is already running; exiting")
-		messageBox("Idu Mishmi Keyboard is already running.\nLook for its icon in the system tray.",
-			"Idu Mishmi Keyboard", MB_OK|MB_ICONINFORMATION)
+		if !showRunningInstance() {
+			messageBox("Idu Mishmi Keyboard is already running.\nLook for its icon in the system tray.",
+				"Idu Mishmi Keyboard", MB_OK|MB_ICONINFORMATION)
+		}
 		return
 	}
 	if handle == 0 {
@@ -44,9 +46,6 @@ func main() {
 		logf("single-instance mutex acquired")
 	}
 
-	ensureNotoSansInstalled()
-	logf("font install step done")
-
 	// Initialize system tray. Failure is not fatal: the keyboard still works,
 	// and the icon is re-added when the shell broadcasts TaskbarCreated.
 	if err := initTray(); err != nil {
@@ -55,11 +54,12 @@ func main() {
 		logf("system tray initialized")
 	}
 
-	// Settings popup, shown once at launch so there is visible UI.
+	// Main window, shown at launch so there is visible UI.
 	if err := initPopup(); err != nil {
 		logf("initPopup failed: %v", err)
 	} else {
 		showPopup()
+		logf("main window shown")
 	}
 
 	// Floating indicator badge.
@@ -77,6 +77,10 @@ func main() {
 	}
 	logf("keyboard hook installed")
 	defer uninstallHook()
+
+	// After the UI is up, so a slow font install never delays the window.
+	ensureNotoSansInstalled()
+	logf("font install step done")
 
 	logf("entering message loop")
 

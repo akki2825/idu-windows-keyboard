@@ -51,6 +51,9 @@ jobs:
           Write-Host "-------------"
           if ($log -match "PANIC|FATAL") { throw "Log contains PANIC/FATAL" }
           if ($log -notmatch "entering message loop") { throw "Log missing 'entering message loop'" }
+          $p1.Refresh()
+          if ($p1.MainWindowHandle -eq 0) { throw "No visible main window" }
+          Write-Host "Main window: '$($p1.MainWindowTitle)'"
 
           # Second instance must detect the first and not kill it.
           $p2 = Start-Process -FilePath $exe -PassThru
@@ -70,7 +73,6 @@ jobs:
         run: .\packaging\build-msix.ps1
 
       - name: MSIX install test
-        continue-on-error: true
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
@@ -80,9 +82,9 @@ jobs:
             -KeyUsage DigitalSignature -FriendlyName "IduMishmi CI" `
             -CertStoreLocation "Cert:\LocalMachine\My" `
             -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-          $pfx = Join-Path $env:TEMP "ci.cer"
-          Export-Certificate -Cert $cert -FilePath $pfx | Out-Null
-          Import-Certificate -FilePath $pfx -CertStoreLocation "Cert:\LocalMachine\TrustedPeople" | Out-Null
+          $cer = Join-Path $PWD "IduMishmiKeyboard-signed.cer"
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\TrustedPeople" | Out-Null
 
           # Sign a copy so the uploaded artifact stays unsigned (Store re-signs it).
           Copy-Item IduMishmiKeyboard.msix IduMishmiKeyboard-signed.msix
@@ -93,19 +95,34 @@ jobs:
 
           Add-AppxPackage -Path .\IduMishmiKeyboard-signed.msix
           $pkg = Get-AppxPackage HindooMeme.IduMishmiKeyboard
-          Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!IduMishmiKeyboard"
+          $appId = "shell:AppsFolder\$($pkg.PackageFamilyName)!IduMishmiKeyboard"
+          Start-Process explorer.exe $appId
           Start-Sleep -Seconds 15
 
-          $proc = Get-Process "Idu Mishmi Keyboard" -ErrorAction SilentlyContinue
+          $proc = @(Get-Process "Idu Mishmi Keyboard" -ErrorAction SilentlyContinue)
           $logs = @(
             (Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Local\IduMishmiKeyboard\idu-keyboard.log"),
             (Join-Path $env:LOCALAPPDATA "IduMishmiKeyboard\idu-keyboard.log")
           )
+          $log = ""
           foreach ($lp in $logs) {
-            if (Test-Path $lp) { Write-Host "---- $lp ----"; Get-Content $lp }
+            if (Test-Path $lp) { Write-Host "---- $lp ----"; Get-Content $lp; $log += Get-Content $lp -Raw }
           }
-          if (-not $proc) { throw "Packaged app not running 15s after launch" }
-          Write-Host "Packaged app alive (pid $($proc.Id))"
+          if ($proc.Count -eq 0) { throw "Packaged app not running 15s after launch" }
+          Write-Host "Packaged app alive (pid $($proc[0].Id))"
+          if ($log -match "PANIC|FATAL") { throw "Log contains a crash" }
+          if ($log -notmatch "entering message loop") { throw "Log missing 'entering message loop'" }
+          if ($proc[0].MainWindowHandle -eq 0) { throw "Packaged app has no visible main window" }
+          Write-Host "Main window: '$($proc[0].MainWindowTitle)'"
+
+          # Launching again must keep the one running instance.
+          Start-Process explorer.exe $appId
+          Start-Sleep -Seconds 5
+          $after = @(Get-Process "Idu Mishmi Keyboard" -ErrorAction SilentlyContinue)
+          if ($after.Count -ne 1 -or $after[0].Id -ne $proc[0].Id) {
+            throw "After relaunch expected only pid $($proc[0].Id), found: $($after.Id -join ', ')"
+          }
+          Write-Host "Relaunch kept the single running instance"
           Stop-Process -Name "Idu Mishmi Keyboard" -Force -ErrorAction SilentlyContinue
 
       - name: Upload MSIX artifact
@@ -113,3 +130,12 @@ jobs:
         with:
           name: IduMishmiKeyboard
           path: IduMishmiKeyboard.msix
+
+      # Self-signed copy for installing on a test PC (trust the .cer first).
+      - name: Upload sideload test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: IduMishmiKeyboard-sideload-test
+          path: |
+            IduMishmiKeyboard-signed.msix
+            IduMishmiKeyboard-signed.cer
